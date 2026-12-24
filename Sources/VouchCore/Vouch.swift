@@ -57,19 +57,163 @@ public enum Vouch {
         try VouchCore.verifyProof(credentialJson: credentialJson, publicKey: publicKey)
     }
 
-    /// Verify the proof and the validity window. `clockSkewSeconds` tolerates drift.
+    /// Verify the proof, the validity window and the delegation chain.
+    /// `clockSkewSeconds` tolerates drift (0 to 120). A credential that carries
+    /// a delegation chain needs `trustedRoots`: the root DIDs the chain must
+    /// start from, for example `["did:web:yourcompany.com"]`; with none given
+    /// such a credential is refused. credentialStatus is not checked here (call
+    /// `checkCredentialStatus`), and replay protection is the caller's (see
+    /// `replayKey`).
     public static func verify(
         _ credentialJson: String,
         publicKey: Data,
         now: String,
-        clockSkewSeconds: Int64 = 30
+        clockSkewSeconds: Int64 = 30,
+        trustedRoots: [String]? = nil
     ) throws -> VerifyResult {
-        try VouchCore.verify(
+        if let roots = trustedRoots {
+            return try VouchCore.verifyWithRoots(
+                credentialJson: credentialJson,
+                publicKey: publicKey,
+                nowIso: now,
+                clockSkewSeconds: clockSkewSeconds,
+                trustedRoots: roots
+            )
+        }
+        return try VouchCore.verify(
             credentialJson: credentialJson,
             publicKey: publicKey,
             nowIso: now,
             clockSkewSeconds: clockSkewSeconds
         )
+    }
+
+    /// `verify` with roots the way a fleet verifier checks each presented
+    /// credential: `rootKeys` is the fleet's trusted roots, root DID to its
+    /// Ed25519 public key. Its DIDs are the trusted starting points an embedded
+    /// delegation chain must begin from, and its keys resolve chain grants
+    /// whose issuer is not a did:key. Every key here also makes its DID a
+    /// trusted root: for grant issuers that are not trusted roots, use
+    /// `verifyCredentialRequest` (`grantKeys`).
+    public static func verifyWithRootKeys(
+        _ credentialJson: String,
+        publicKey: Data,
+        now: String,
+        clockSkewSeconds: Int64 = 30,
+        rootKeys: [String: Data]
+    ) throws -> VerifyResult {
+        try VouchCore.verifyWithRootKeys(
+            credentialJson: credentialJson,
+            publicKey: publicKey,
+            nowIso: now,
+            clockSkewSeconds: clockSkewSeconds,
+            rootKeys: rootKeys
+        )
+    }
+
+    /// Verify every proof shape: one eddsa-jcs-2022 proof or a proof set (the
+    /// Ed25519 proof with an ML-DSA-44 proof, an SLH-DSA proof, or both).
+    /// Pass the ML-DSA-44 key and the SLH-DSA-SHA2-128s key for the proofs
+    /// the set carries: a supplied key means that suite's proof is required,
+    /// and a set member with no key is refused. The earlier composite proof
+    /// is refused. `requirePostQuantum` also requires a post-quantum proof of
+    /// every grant. Status and replay are the caller's.
+    public static func verifyWithKeys(
+        _ credentialJson: String,
+        ed25519PublicKey: Data,
+        mldsa44PublicKey: Data? = nil,
+        slhdsa128PublicKey: Data? = nil,
+        now: String,
+        clockSkewSeconds: Int64 = 30,
+        trustedRoots: [String] = [],
+        requirePostQuantum: Bool = false
+    ) throws -> VerifyResult {
+        try VouchCore.verifyWithKeys(
+            credentialJson: credentialJson,
+            ed25519PublicKey: ed25519PublicKey,
+            mldsa44PublicKey: mldsa44PublicKey,
+            slhdsa128PublicKey: slhdsa128PublicKey,
+            nowIso: now,
+            clockSkewSeconds: clockSkewSeconds,
+            trustedRoots: trustedRoots,
+            requirePostQuantum: requirePostQuantum
+        )
+    }
+
+    /// The replay key for a credential (hex of SHA-256(issuer || 0x00 ||
+    /// SHA-256(proofValue))). The core keeps no state: keep a replay store
+    /// keyed by this.
+    public static func replayKey(issuer: String, proofValue: String) throws -> String {
+        try VouchCore.replayKey(issuer: issuer, proofValue: proofValue)
+    }
+
+    /// The digest of a signed grant (a JSON object, proof included): "u" +
+    /// base64url_nopad(0x12 0x20 || SHA-256(JCS(grant))). A sub-grant carries
+    /// its direct parent grant's digest in
+    /// `credentialSubject.parentGrantDigest`; digests compare as exact strings.
+    public static func grantDigest(_ grantJson: String) throws -> String {
+        try VouchCore.grantDigest(grantJson: grantJson)
+    }
+
+    /// A did:webvh DID (DIF did:webvh v1.0) split into its parts: JSON
+    /// `{"scid", "host", "port", "path", "url"}`, where `url` is the HTTPS
+    /// URL of the DID's log (`did.jsonl`), or `{"error": {"code", "text"}}`
+    /// for a refused DID. The core never fetches: fetch the log from `url`.
+    public static func parseDidWebvh(_ did: String) -> String {
+        VouchCore.parseDidWebvh(did: did)
+    }
+
+    /// Verify a did:webvh log you fetched and resolve one version of it,
+    /// offline. The request is JSON `{"did", "log" or "logB64", "now",
+    /// "options"}` (options: at most one of `versionId`, `versionTime` and
+    /// `versionNumber`, plus `seenVersionId` and `limits`). Returns JSON
+    /// `{"document", "metadata", "versionNumber", "latestVersionId"}`, or
+    /// `{"error": {"code", "text", "entry"}}` when the DID or the log is
+    /// refused. Throws on a malformed request.
+    public static func verifyDidWebvhLog(_ requestJson: String) throws -> String {
+        try VouchCore.verifyDidWebvhLog(requestJson: requestJson)
+    }
+
+    /// Verify a credential whose issuer is a did:webvh DID, with the
+    /// issuer's log (which you fetched): the key comes from the latest
+    /// verified state, listed in its `assertionMethod`, and a state that
+    /// lists an ML-DSA-44 assertion key requires the post-quantum proof. The
+    /// request is JSON `{"credential", "issuerLog" or "issuerLogB64",
+    /// "seenVersionId"}` plus the members of `verifyCredentialRequest`. Every
+    /// log is checked against the system clock (or `logNow`), never against
+    /// the credential's `now`. Returns JSON `{"proofValid", "timeValid",
+    /// "chainValid", "valid", "chainReason", "issuerVersionId",
+    /// "issuerLogError", "grantVersionIds", "grantLogErrors"}`.
+    public static func verifyWithDidWebvhLog(_ requestJson: String) throws -> String {
+        try VouchCore.verifyWithDidWebvhLog(requestJson: requestJson)
+    }
+
+    /// Verify a credential with the issuer's keys you hold, as one JSON
+    /// request that keeps a delegation chain's grant keys apart from its
+    /// trusted roots: `{"credential", "publicKey"` (base64 Ed25519),
+    /// `"mldsa44PublicKey"` (optional; giving it requires the post-quantum
+    /// proof), `"now", "clockSkewSeconds", "trustedRoots",
+    /// "requirePostQuantum", "grantKeys"` (DID to base64 key: resolves a
+    /// grant signature, never makes a trusted root), `"grantMldsa44Keys",
+    /// "grantLogs" or "grantLogsB64"` (DID to a did:webvh grant issuer's
+    /// `did.jsonl`, which you fetched), `"grantSeenVersionIds", "limits",
+    /// "logNow"}`. Returns JSON `{"proofValid", "timeValid", "chainValid",
+    /// "valid", "chainReason", "grantVersionIds", "grantLogErrors"}`.
+    public static func verifyCredentialRequest(_ requestJson: String) throws -> String {
+        try VouchCore.verifyCredentialRequest(requestJson: requestJson)
+    }
+
+    /// The binding rule for credentials presented one by one, root first (a
+    /// fleet chain): "null" when the chain is bound, else JSON
+    /// `{index, code, reason}` for the first credential that breaks it.
+    /// Credential 0 is a root grant (no `parentGrantDigest`, no non-empty
+    /// `delegationChain`); a later credential with a digest carries the digest
+    /// of the credential before it, and one with a non-empty `delegationChain`
+    /// ends it with a link whose grant is the credential before it. A text that
+    /// is not a JSON object, or a binding field of the wrong shape, is
+    /// `malformed_delegation`. Run it before any credential is verified.
+    public static func presentedChainProblem(_ credentials: [String]) -> String {
+        VouchCore.presentedChainProblem(credentials: credentials)
     }
 
     // MARK: Post-quantum
@@ -79,16 +223,67 @@ public enum Vouch {
     public static func verifyDual(_ credentialJson: String, ed25519PublicKey: Data, mldsaPublicKey: Data) throws -> Bool {
         try VouchCore.verifyDual(credentialJson: credentialJson, ed25519Public: ed25519PublicKey, mldsaPublic: mldsaPublicKey)
     }
-    public static func verifyComposite(_ credentialJson: String, ed25519PublicKey: Data, mldsaPublicKey: Data) throws -> Bool {
-        try VouchCore.verifyComposite(credentialJson: credentialJson, ed25519Public: ed25519PublicKey, mldsaPublic: mldsaPublicKey)
+    /// Verify a proof set with the issuer's keys: the Ed25519 proof and every
+    /// post-quantum proof in it (ML-DSA-44, SLH-DSA-SHA2-128s) must verify.
+    /// Pass nil for a post-quantum key that is not known: a proof of that
+    /// suite then fails the set.
+    public static func verifyProofSet(_ credentialJson: String, ed25519PublicKey: Data, mldsaPublicKey: Data?, slhdsaPublicKey: Data?) throws -> Bool {
+        try VouchCore.verifyProofSet(credentialJson: credentialJson, ed25519Public: ed25519PublicKey, mldsaPublic: mldsaPublicKey, slhdsaPublic: slhdsaPublicKey)
+    }
+
+    /// Generate an SLH-DSA-SHA2-128s (FIPS 205) key pair, the signature of
+    /// the slhdsa128-jcs-2024 cryptosuite: a 64-byte secret key, a 32-byte
+    /// public key, and the public key's Multikey ("u" plus base64url).
+    public static func generateSlhdsa128() throws -> SlhDsaKeyPair { try VouchCore.generateSlhdsa128() }
+
+    /// Sign a message with an SLH-DSA-SHA2-128s secret key (64 bytes; it must
+    /// hold its own public key). Returns the 7856-byte signature. Signing is
+    /// hedged, so two signatures over one message differ.
+    public static func slhdsa128Sign(secretKey: Data, message: Data) throws -> Data {
+        try VouchCore.slhdsa128Sign(secret: secretKey, message: message)
+    }
+
+    /// Verify an SLH-DSA-SHA2-128s signature (7856 bytes) with a 32-byte
+    /// public key. A key or a signature of another length throws.
+    public static func slhdsa128Verify(publicKey: Data, message: Data, signature: Data) throws -> Bool {
+        try VouchCore.slhdsa128Verify(publicKey: publicKey, message: message, signature: signature)
+    }
+
+    /// An SLH-DSA-SHA2-128s public key as a Multikey ("u" plus base64url).
+    public static func encodeSlhdsa128Multikey(_ publicKey: Data) throws -> String {
+        try VouchCore.encodeSlhdsa128Multikey(publicKey: publicKey)
     }
 
     // MARK: Revocation
 
+    /// Apply the strict status list profile and read the bit. A verifier must
+    /// call `checkCredentialStatus`, which also checks the list's signature,
+    /// issuer and validity window.
     public static func verifyStatus(_ credentialStatusJson: String, statusListCredentialJson: String) throws -> Bool {
         try VouchCore.verifyStatus(
             credentialStatusJson: credentialStatusJson,
             statusListCredentialJson: statusListCredentialJson
+        )
+    }
+
+    /// The full status check for a credential that carries credentialStatus.
+    /// `statusListsJson` maps each list URL to the fetched list; leave the keys
+    /// nil for a did:key issuer. Returns JSON {ok, reason, detail}.
+    public static func checkCredentialStatus(
+        _ credentialJson: String,
+        statusListsJson: String,
+        issuerPublicKey: Data? = nil,
+        issuerMldsa44PublicKey: Data? = nil,
+        now: String,
+        clockSkewSeconds: Int64 = 30
+    ) throws -> String {
+        try VouchCore.checkCredentialStatus(
+            credentialJson: credentialJson,
+            statusListsJson: statusListsJson,
+            issuerPublicKey: issuerPublicKey,
+            issuerMldsa44PublicKey: issuerMldsa44PublicKey,
+            nowIso: now,
+            clockSkewSeconds: clockSkewSeconds
         )
     }
 
@@ -123,5 +318,114 @@ public enum Vouch {
         try VouchCore.verifyChainTimeBound(
             chainJson: chainJson, nowIso: now, clockSkewSeconds: clockSkewSeconds
         )
+    }
+
+    // MARK: FROST(Ed25519) threshold signing (RFC 9591)
+    //
+    // The aggregated signature is a standard Ed25519 signature, verifiable
+    // with verify(_:publicKey:message:signature:) like any other; no new
+    // proof type. See vouch_core::threshold for the ceremony and why the full
+    // private key is never reconstructed.
+
+    public static func thresholdGenerateKey(minSigners: UInt16, maxSigners: UInt16) throws -> String {
+        try VouchCore.thresholdGenerateKey(minSigners: minSigners, maxSigners: maxSigners)
+    }
+    public static func thresholdCommit(_ keyShareJson: String) throws -> String {
+        try VouchCore.thresholdCommit(keyShareJson: keyShareJson)
+    }
+    public static func thresholdSignShare(
+        message: Data, keyShareJson: String, noncesB64: String, commitmentsJson: String
+    ) throws -> String {
+        try VouchCore.thresholdSignShare(
+            message: message, keyShareJson: keyShareJson, noncesB64: noncesB64, commitmentsJson: commitmentsJson
+        )
+    }
+    public static func thresholdAggregate(
+        message: Data, commitmentsJson: String, sharesJson: String, groupPublicKeyJson: String
+    ) throws -> Data {
+        try VouchCore.thresholdAggregate(
+            message: message, commitmentsJson: commitmentsJson, sharesJson: sharesJson,
+            groupPublicKeyJson: groupPublicKeyJson
+        )
+    }
+
+    // MARK: Root-identity recovery by Shamir secret sharing
+    //
+    // Distinct from FROST above: the seed IS reconstructed here, deliberately,
+    // for cold recovery of a root identity, not for hot signing. See
+    // vouch_core::recovery.
+
+    public static func recoverySplitSecret(_ secretB64: String, threshold: UInt16, shares: UInt16) throws -> String {
+        try VouchCore.recoverySplitSecret(secretB64: secretB64, threshold: threshold, shares: shares)
+    }
+    public static func recoveryCombineShares(_ sharesJson: String) throws -> String {
+        try VouchCore.recoveryCombineShares(sharesJson: sharesJson)
+    }
+    public static func recoverySplitIdentity(_ seedB64: String, threshold: UInt16, shares: UInt16) throws -> String {
+        try VouchCore.recoverySplitIdentity(seedB64: seedB64, threshold: threshold, shares: shares)
+    }
+    /// Split a whole identity: `identityJson` is {"did"?, "seed", "keys"?: [{"id", "alg",
+    /// "public_key", "private_key"}]}, so the DID and the ML-DSA-44 key come back too.
+    public static func recoverySplitIdentityKeys(_ identityJson: String, threshold: UInt16, shares: UInt16) throws -> String {
+        try VouchCore.recoverySplitIdentityKeys(identityJson: identityJson, threshold: threshold, shares: shares)
+    }
+    /// Recover an identity from a JSON array of recovery shares. Pass an empty `did` to use the
+    /// DID the shares carry, or the did:key of the recovered key when they carry none; a DID
+    /// that disagrees with the shares is an error. Shares from before the "vouch-recovery-2:"
+    /// format do not hold the DID, so they need `did`: with an empty one they are refused.
+    /// Returns JSON {did, seed, public_key, keys}.
+    public static func recoveryRecoverIdentity(_ sharesJson: String, did: String) throws -> String {
+        try VouchCore.recoveryRecoverIdentity(sharesJson: sharesJson, did: did)
+    }
+
+    // MARK: The verifier's decision and the reference issuer (JSON in, JSON out)
+    // The same entry points as the C ABI, WASM and the Go sidecar.
+
+    /// Decide whether to accept a credential, with everything the caller
+    /// fetched in one JSON request: {"valid", "reason", "passport", "replay"}.
+    public static func verifyDecision(_ requestJson: String) throws -> String {
+        try VouchCore.verifyDecision(requestJson: requestJson)
+    }
+    /// What to fetch before `verifyDecision` (the request plus "phase").
+    public static func verifyInputsNeeded(_ requestJson: String) throws -> String {
+        try VouchCore.verifyInputsNeeded(requestJson: requestJson)
+    }
+    /// The replay key and keep-until of a credential that has verified.
+    public static func replayIdentity(_ requestJson: String) throws -> String {
+        try VouchCore.replayIdentity(requestJson: requestJson)
+    }
+    /// Issue a Vouch Protocol credential as the reference Signer does.
+    public static func issueCredential(_ requestJson: String) throws -> String {
+        try VouchCore.issueCredential(requestJson: requestJson)
+    }
+    /// Check the signatures of a parent grant or grant chain with the keys at
+    /// hand, as `issueCredential` does before it signs under one:
+    /// {"refusal", "unchecked"}. Nothing is fetched.
+    public static func checkParentGrants(_ requestJson: String) throws -> String {
+        try VouchCore.checkParentGrants(requestJson: requestJson)
+    }
+
+    // MARK: Authority state and reasoned actions (JSON in, JSON out)
+
+    /// AuthorityState rules: {"fn": "build" | "verify" | "readEpoch" | "readStatus" | "freshnessRule", ...}.
+    public static func authorityStateRules(_ requestJson: String) throws -> String {
+        try VouchCore.authorityStateRules(requestJson: requestJson)
+    }
+    /// Authority Freshness: {"tier", "voucherEpoch", "lastSeenEpoch", "currentStatus", "liveCosignOk"}.
+    public static func evaluateAuthorityFreshness(_ requestJson: String) throws -> String {
+        try VouchCore.evaluateAuthorityFreshnessJson(requestJson: requestJson)
+    }
+    /// Build and sign an AuthorityState (the seed in the request is base64).
+    public static func signAuthorityState(_ requestJson: String) throws -> String {
+        try VouchCore.signAuthorityState(requestJson: requestJson)
+    }
+    /// Why a voucher's authority fields are not well formed, or nil.
+    public static func voucherAuthorityProblem(_ subjectJson: String) throws -> String? {
+        try VouchCore.voucherAuthorityProblem(subjectJson: subjectJson)
+    }
+    /// Reasoned actions and the event-triggered intent recheck:
+    /// {"fn": "checkReasonedAction" | "recheckIntentFreshness" | ..., ...}.
+    public static func reasoningRules(_ requestJson: String) throws -> String {
+        try VouchCore.reasoningRules(requestJson: requestJson)
     }
 }

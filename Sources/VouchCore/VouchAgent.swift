@@ -22,6 +22,12 @@ public struct VouchAgent {
     public let publicKey: Data
     private let seed: Data
     private let defaultExpirySeconds: Int64
+    // Issuers this agent trusts and the credentials it has accepted, shared by
+    // copies of this value.
+    private let state = VerifierState()
+
+    /// The raw seed, for same-module ergonomic layers (e.g. ``VouchFleet``).
+    var seedData: Data { seed }
 
     private init(did: String, seed: Data, publicKey: Data, defaultExpirySeconds: Int64) {
         self.did = did
@@ -53,7 +59,7 @@ public struct VouchAgent {
         VouchAgent(did: did, seed: seed, publicKey: publicKey, defaultExpirySeconds: 300)
     }
 
-    /// Sign an intent as a Vouch Credential, returning the signed credential JSON.
+    /// Sign an intent as a Vouch Protocol credential, returning the signed credential JSON.
     public func sign(
         action: String,
         target: String,
@@ -69,25 +75,62 @@ public struct VouchAgent {
             validFrom: validFrom, validUntil: validUntil, credentialId: credentialId
         )
         return try Vouch.sign(
-            unsigned, seed: seed, verificationMethod: "\(did)#key-1", created: validFrom
+            unsigned, seed: seed, verificationMethod: VouchAgent.signerMethod(did), created: validFrom
         )
     }
 
-    /// Verify a credential. If it was issued by this agent, it is checked against
-    /// this agent's own key; otherwise the issuer key is resolved from a did:key
-    /// issuer. Returns true only when the proof and the validity window are valid.
+    /// Trust another issuer: its DID and its Ed25519 public key. Only this
+    /// agent's own DID and the issuers named here are accepted; a did:key is
+    /// accepted only once it is named here with its key.
+    public func trust(did issuerDid: String, publicKey issuerKey: Data) {
+        state.lock.lock()
+        defer { state.lock.unlock() }
+        state.trusted[issuerDid] = issuerKey
+    }
+
+    /// Verify a credential with the core's decision, the same rules as every
+    /// other SDK: the issuer must be this agent or one it trusts (``trust(did:publicKey:)``),
+    /// under the pinned key; the proof, the issuer binding and the validity
+    /// window must hold; and a short-lived credential is accepted once.
     public func verify(_ credentialJson: String) throws -> Bool {
-        let issuer = VouchCredentials.Credential(credentialJson).issuer
-        let pub: Data?
-        if issuer == did {
-            pub = publicKey
-        } else if let issuer = issuer, issuer.hasPrefix("did:key:") {
-            pub = try? Vouch.ed25519(fromDidKey: issuer)
-        } else {
-            pub = nil
+        state.lock.lock()
+        defer { state.lock.unlock() }
+        var keys: [String: String] = [did: VouchAgent.jwkText(publicKey)]
+        for (issuerDid, key) in state.trusted where issuerDid != did {
+            keys[issuerDid] = VouchAgent.jwkText(key)
         }
-        guard let publicKey = pub else { return false }
-        return try VouchAgent.verifyWith(credentialJson, publicKey: publicKey)
+        let request: [String: Any] = [
+            "credential": credentialJson,
+            "now": VouchAgent.iso(Date()),
+            "clockSkewSeconds": 30,
+            "trustedKeys": keys,
+            "requireTrustedIssuer": true,
+            "checkStatus": false,
+        ]
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+        guard let answer = try? Vouch.verifyDecision(text),
+              let decision = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any],
+              decision["valid"] as? Bool == true
+        else { return false }
+        guard let replay = decision["replay"] as? [String: Any],
+              replay["singleUse"] as? Bool == true,
+              let key = replay["key"] as? String,
+              let expires = (replay["expiresAt"] as? NSNumber)?.doubleValue
+        else { return true }
+        let now = Date().timeIntervalSince1970
+        state.seen = state.seen.filter { $0.value >= now }
+        if state.seen[key] != nil { return false }
+        state.seen[key] = expires
+        return true
+    }
+
+    // An Ed25519 key as JWK text, the form trustedKeys takes.
+    static func jwkText(_ key: Data) -> String {
+        let x = key.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"\(x)\"}"
     }
 
     /// Verify a credential against an explicit public key.
@@ -96,6 +139,27 @@ public struct VouchAgent {
             credentialJson, publicKey: publicKey, now: iso(Date()), clockSkewSeconds: 30
         )
         return result.valid
+    }
+
+    /// Resolve the Ed25519 public key for a did:key issuer. Returns nil for
+    /// non-did:key issuers, which need an explicit key or a DID-document lookup.
+    public static func publicKeyForIssuer(_ issuer: String?) -> Data? {
+        guard let issuer = issuer, issuer.hasPrefix("did:key:") else { return nil }
+        return try? Vouch.ed25519(fromDidKey: issuer)
+    }
+
+    /// The verificationMethod an Ed25519 proof by `did` names: a did:key names
+    /// its key the way the did:key method does, with the key value as the
+    /// fragment (`did:key:<mb>#<mb>`); any other DID names `<did>#key-1`.
+    public static func signerMethod(_ did: String) -> String {
+        let prefix = "did:key:"
+        if did.hasPrefix(prefix) {
+            let mb = String(did.dropFirst(prefix.count))
+            if !mb.isEmpty && !mb.contains("#") {
+                return "\(did)#\(mb)"
+            }
+        }
+        return "\(did)#key-1"
     }
 
     static func iso(_ date: Date) -> String {
@@ -107,7 +171,7 @@ public struct VouchAgent {
     }
 }
 
-/// Builds the unsigned Vouch Credential body in-language and reads it back. The
+/// Builds the unsigned Vouch Protocol credential body in-language and reads it back. The
 /// shape matches the Rust core and the Python/TypeScript/Go SDKs; only the crypto
 /// goes through the core, so credentials verify identically across SDKs.
 public enum VouchCredentials {
@@ -125,13 +189,35 @@ public enum VouchCredentials {
         validUntil: String,
         credentialId: String
     ) throws -> String {
+        try build(
+            issuerDid: issuerDid, action: action, target: target, resource: resource,
+            delegatee: nil, validFrom: validFrom, validUntil: validUntil, credentialId: credentialId
+        )
+    }
+
+    /// Construct the unsigned credential JSON with an added intent.delegatee
+    /// field, used to grant another DID scoped authority (cross-device
+    /// delegation; see ``VouchFleet``). Pass nil to omit it.
+    public static func build(
+        issuerDid: String,
+        action: String,
+        target: String,
+        resource: String,
+        delegatee: String?,
+        validFrom: String,
+        validUntil: String,
+        credentialId: String
+    ) throws -> String {
         for (name, value) in [("action", action), ("target", target), ("resource", resource)] {
             if value.isEmpty {
                 throw VouchAgentError.invalidIntent(
                     "intent.\(name) is required and must be a non-empty string")
             }
         }
-        let intent: [String: Any] = ["action": action, "target": target, "resource": resource]
+        var intent: [String: Any] = ["action": action, "target": target, "resource": resource]
+        if let delegatee = delegatee, !delegatee.isEmpty {
+            intent["delegatee"] = delegatee
+        }
         let subject: [String: Any] = [
             "id": issuerDid, "vouchVersion": protocolVersion, "intent": intent,
         ]
@@ -163,6 +249,12 @@ public enum VouchCredentials {
         public var action: String? { intentField("action") }
         public var target: String? { intentField("target") }
         public var resource: String? { intentField("resource") }
+
+        /// The delegatee DID, if this credential is a delegation grant, else nil.
+        public var delegatee: String? { intentField("delegatee") }
+
+        public var id: String? { root["id"] as? String }
+        public var validFrom: String? { root["validFrom"] as? String }
         public var validUntil: String? { root["validUntil"] as? String }
 
         public var issuer: String? {
@@ -183,4 +275,12 @@ public enum VouchCredentials {
 /// Errors from the ergonomic layer.
 public enum VouchAgentError: Error {
     case invalidIntent(String)
+}
+
+/// The verifier state a ``VouchAgent`` keeps: trusted issuers and accepted
+/// credentials (replay key to keep-until, epoch seconds).
+final class VerifierState {
+    let lock = NSLock()
+    var trusted: [String: Data] = [:]
+    var seen: [String: Double] = [:]
 }

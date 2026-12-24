@@ -24,8 +24,8 @@ let package = Package(
         // no local Mac. To rebuild locally, swap back to a `path:` binaryTarget.
         .binaryTarget(
             name: "vouch_coreFFI",
-            url: "https://github.com/vouch-protocol/vouch/releases/download/swift-v0.1.0/vouch_coreFFI.xcframework.zip",
-            checksum: "307ecf0f5ba2e31b3d04cc2db23d9b4858fffb4161fed04b0c4ef127279e83dc"
+            url: "https://github.com/vouch-protocol/vouch/releases/download/swift-v4.4.0/vouch_coreFFI.xcframework.zip",
+            checksum: "249d9f3f5e2feba978b4c4ff00e881587463d3e9016bfea08f067d1d4fb44e04"
         ),
         .target(
             name: "VouchCore",
@@ -35,7 +35,21 @@ let package = Package(
         .testTarget(
             name: "VouchCoreTests",
             dependencies: ["VouchCore"],
-            path: "Tests/VouchCoreTests"
+            path: "Tests/VouchCoreTests",
+            // The shared cross-language robotics interop fixture, bundled so the
+            // curated-robotics interop tests load it via Bundle.module. The file
+            // is a symlink to the canonical test-vectors/robotics/vector.json.
+            // flat.json links test-vectors/delegation-chain/flat.json the same way,
+            // composite-refusal.json links test-vectors/hybrid-eddsa-mldsa44/vector.json,
+            // slhdsa128.json links test-vectors/slhdsa128-jcs-2024/vector.json and
+            // all-suites.json links test-vectors/proof-set/all-suites.json.
+            resources: [
+                .process("Resources/vector.json"),
+                .process("Resources/flat.json"),
+                .process("Resources/composite-refusal.json"),
+                .process("Resources/slhdsa128.json"),
+                .process("Resources/all-suites.json"),
+            ]
         ),
     ]
 )
