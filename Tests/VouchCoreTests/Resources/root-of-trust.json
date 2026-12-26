@@ -1,0 +1,242 @@
+{
+  "description": "Vouch Protocol Root of Trust interop vector. Built from fixed Ed25519 seeds and a fixed timestamp. Every SDK must reproduce identical proofValues and verify the chain (agent identity anchored to the root). It also includes a robot-identity binding: a recognized manufacturer issues an authority robot identity for a hardware-rooted robot, anchored to the same root, which every SDK verifies with verifyRobotIdentityChain confirming both recognized-manufacturer provenance and hardware-rooting. The manufacturer binds the hardware-root key (hardwareRootKey), so the chain is hardware-rooted only when the robot's attestation was made by that exact key.",
+  "trustedRoot": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+  "seeds": {
+    "root": "0x01 x32",
+    "issuer": "0x02 x32",
+    "agent": "0x03 x32",
+    "manufacturer": "0x04 x32",
+    "robot": "0x05 x32",
+    "hardwareRoot": "0x06 x32"
+  },
+  "rootOfTrust": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "id": "urn:uuid:11111111-1111-1111-1111-111111111111",
+    "type": [
+      "VerifiableCredential",
+      "VouchRootOfTrust"
+    ],
+    "issuer": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "validUntil": "2125-12-08T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+      "vouchVersion": "1.0",
+      "rootOfTrust": {
+        "name": "Vouch Machine Identity Root",
+        "scope": [
+          "ai-agent",
+          "robot"
+        ]
+      }
+    },
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX#z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z26izSsegw3CQ588fKzDzg57NLoCdCJREbDU2qcnWLWt1mKEbXYhUbA8y7CVC2fPbA9CYb5aNdifEHuiCmxe3HRvX"
+    }
+  },
+  "recognizedIssuer": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "id": "urn:uuid:22222222-2222-2222-2222-222222222222",
+    "type": [
+      "VerifiableCredential",
+      "RecognizedIssuerCredential"
+    ],
+    "issuer": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "validUntil": "2125-12-08T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+      "recognizedActions": [
+        "issueAgentIdentity"
+      ],
+      "recognizedIn": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+    },
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX#z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z3zXiV1zvv9vjHiDjT6g2CaHQAfeqHv1awrEqwn2hr3yAYxvWbfRaKxayPAmznjA8CtY3ZzftUvbPd1b4tJxkknUK"
+    }
+  },
+  "agentIdentity": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "id": "urn:uuid:33333333-3333-3333-3333-333333333333",
+    "type": [
+      "VerifiableCredential",
+      "AgentIdentityCredential"
+    ],
+    "issuer": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "validUntil": "2125-12-08T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+      "identity": {
+        "owner": "Acme",
+        "model": "gpt-x",
+        "capabilityClass": "shopping"
+      }
+    },
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH#z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z3na393NtvUaqNbtJF3jQxWP1MyVRC1Nwm5fQQG4cR7oKBuQiJSbEZkL5aorwxSTJjey7FtDTYXCFEFk7QGTrCYwZ"
+    }
+  },
+  "robotRecognizedIssuer": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "id": "urn:uuid:44444444-4444-4444-4444-444444444444",
+    "type": [
+      "VerifiableCredential",
+      "RecognizedIssuerCredential"
+    ],
+    "issuer": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "validUntil": "2125-12-08T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+      "recognizedActions": [
+        "issueRobotIdentity"
+      ],
+      "recognizedIn": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+    },
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX#z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z4tufPWzBwj8dmNwNa97vi4Dc4H1tMydF9mT3K8meDtdUrkkfgybULBQXtsX8JmqqimfubV8tNT6XLggA64NeM8FP"
+    }
+  },
+  "robotHardwareCredential": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "type": [
+      "VerifiableCredential",
+      "RobotIdentityCredential"
+    ],
+    "issuer": "did:key:z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+      "make": "Acme Robotics",
+      "model": "AR-7",
+      "serial": "SN-000123",
+      "hardwareRoot": {
+        "kind": "TPM",
+        "publicKeyMultibase": "z6Mkon22vwz9JoNpGDxCrGZRgeNFTdRTwXYYN3fvAhA3K19x",
+        "attestation": "uCV-7C3LZ1kPBs2tWGa_dr3E9uWQe32ehOVSq-xggfZaa90sY4a5stsWU2_COSYZGb6u7A7EmNvgXs1muqr3nCg"
+      },
+      "lifecycle": [
+        {
+          "event": "commissioned",
+          "timestamp": "2026-01-01T00:00:00Z"
+        }
+      ]
+    },
+    "validUntil": "2125-12-08T00:00:00Z",
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2#z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z3u3DKPNrMSKr86BoCFe6NJ6SyWQXCf5JXKy76v6XNGaWc7qV9CwZCaLUZZH2ALUNT3TV2GyrtRpqzWWiLAKWmWdV"
+    }
+  },
+  "robotAuthorityIdentity": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://vouch-protocol.com/contexts/v1"
+    ],
+    "id": "urn:uuid:55555555-5555-5555-5555-555555555555",
+    "type": [
+      "VerifiableCredential",
+      "AgentIdentityCredential"
+    ],
+    "issuer": "did:key:z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+    "validFrom": "2026-01-01T00:00:00Z",
+    "validUntil": "2125-12-08T00:00:00Z",
+    "credentialSubject": {
+      "id": "did:key:z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+      "identity": {
+        "make": "Acme Robotics",
+        "model": "AR-7",
+        "serial": "SN-000123",
+        "kind": "robot",
+        "hardwareKey": "z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+        "hardwareRootKey": "z6Mkon22vwz9JoNpGDxCrGZRgeNFTdRTwXYYN3fvAhA3K19x"
+      }
+    },
+    "proof": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://vouch-protocol.com/contexts/v1"
+      ],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-01-01T00:00:00Z",
+      "verificationMethod": "did:key:z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP#z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z4sn967i81VjTZfUJsyKQSrDyBKcKzbEQkwDn4YyUfeQM49aLEkbs1aBSJYZbVvzBRDP7ofjLLk3UDZodch8AGcLD"
+    }
+  },
+  "robotPublicKey": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E"
+  },
+  "expected": {
+    "verifyIdentityChain": true,
+    "agentDid": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+    "issuerDid": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+    "verifyRobotIdentityChain": true,
+    "robotDid": "did:key:z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+    "robotIssuerDid": "did:key:z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+    "hardwareRooted": true
+  }
+}
