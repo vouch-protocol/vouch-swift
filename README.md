@@ -1,33 +1,16 @@
-# VouchCore (Swift SDK)
+# Vouch Protocol Swift SDK (VouchCore)
 
-The Swift SDK for the [Vouch Protocol](https://github.com/vouch-protocol/vouch).
-A thin, idiomatic layer over the UniFFI bindings to the canonical Rust core
-(`vouch-core`), so iOS and macOS apps verify credentials with the exact same
-bytes as the TypeScript, Python, Go, JVM, and .NET SDKs. Apache-2.0.
+Vouch Protocol: verifiable identity and signed permissions for AI agents, MCP tools and robots. See which agent did what, and who allowed it. An open standard with one core and SDKs for Python, TypeScript, Go, Rust, C++, .NET, Java and Swift.
 
-> This repository is a published mirror of the Swift SDK that lives in the Vouch
-> monorepo at `sdks/swift/`. It exists because Swift Package Manager requires
-> `Package.swift` at the repository root, so the package cannot be imported from
-> a subdirectory of the monorepo. The source of truth is the monorepo; changes
-> here are synced from it (see `scripts/sync-from-monorepo.sh`).
+This is the Swift SDK for iPhone and Mac apps. It runs on the same Rust core as every other SDK, so a credential signed here is read the same way everywhere. Apache-2.0.
 
-## What you get
-
-- JCS canonicalization, Ed25519, did:key/multikey
-- Data Integrity proofs (`eddsa-jcs-2022`): sign + verify, with validity-window checks
-- Post-quantum: ML-DSA-44 and dual proofs (Ed25519 + ML-DSA), plus composite verify
-- BitstringStatusList revocation checks
-
-The native core ships as a prebuilt XCFramework hosted on the monorepo's GitHub
-releases, so you do not need a Mac or the Rust toolchain to consume this package.
-
-## Install (Swift Package Manager)
+## Install
 
 In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/vouch-protocol/vouch-swift.git", from: "0.1.0"),
+    .package(url: "https://github.com/vouch-protocol/vouch-swift.git", from: "5.0.0"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -39,41 +22,49 @@ targets: [
 Or in Xcode: File > Add Package Dependencies, then paste
 `https://github.com/vouch-protocol/vouch-swift.git`.
 
-## Use
+You do not need the Rust tools. The core comes ready-built for iPhone, the iPhone simulator and Mac.
+
+## Start here
+
+This signs an action, checks it, gives a helper a permission, and guards a call.
 
 ```swift
+import Foundation
 import VouchCore
 
-let kp = try Vouch.generateEd25519()
-let signed = try Vouch.sign(
-    credentialJson,
-    seed: kp.seed,
-    verificationMethod: kp.didKey + "#key-1",
-    created: "2026-04-26T10:00:00Z"
-)
-let result = try Vouch.verify(signed, publicKey: kp.publicKey, now: isoNow)
-// result.valid, result.proofValid, result.timeValid
+// Sign one action.
+let boss = try AgentIdentity.create()
+let credential = try boss.sign(action: "read_customer", target: "crm", resource: "customers/7")
+
+// Verify it.
+print(try boss.verify(credential))  // true
+
+// Delegate: the helper may read customers for you.
+let helper = try AgentIdentity.create()
+let grant = try boss.delegate(to: helper.did, action: "read_customer", target: "crm", resource: "customers")
+let asked = try helper.sign(
+    action: "read_customer", target: "crm", resource: "customers/7",
+    options: SignOptions(parentCredential: grant))
+
+// Guard: the closure runs only when the call is allowed. Both sign with two
+// proofs, Ed25519 and ML-DSA. A did:key names only the Ed25519 key, so the
+// rules pin each ML-DSA key with trustKey.
+let gate = try Guard(
+    Rules(target: "crm", trustedRoot: boss.did)
+        .trustKey(boss).trustKey(helper)
+        .allow("read_customer", resource: "customers/**"))
+let row = try gate.run(asked, Call("read_customer", "customers/7")) { "customer 7" }
+print(row)  // customer 7
 ```
 
-Binary values are `Data`; credentials and proofs are JSON `String`s. The lower
-level UniFFI functions (`canonicalize(json:)`, `generateEd25519()`, ...) are also
-exported directly if you prefer them over the `Vouch` namespace.
+A refusal throws a `RefusedError`. Its `help` says what the caller can do next.
 
-## Rebuilding the native core (maintainers)
+## Learn more
 
-The vendored binding and the hosted XCFramework are produced from the Rust core.
-To rebuild locally on macOS (needs Xcode and the Rust toolchain):
+- [Everything the Swift SDK does](https://github.com/vouch-protocol/vouch/tree/main/sdks/swift), with examples
+- [Swift reference](https://vouch-protocol.org/reference/sdks/)
+- [Vouch Protocol](https://vouch-protocol.org)
 
-```
-./build-xcframework.sh     # -> Frameworks/vouch_coreFFI.xcframework
-swift test                 # runs the XCTest suite
-```
+## Where the code lives
 
-To consume the locally built framework instead of the hosted release, swap the
-remote `binaryTarget(url:checksum:)` in `Package.swift` back to a
-`binaryTarget(name:path:)` pointing at `Frameworks/vouch_coreFFI.xcframework`.
-
-## Interop
-
-Output is verified byte-for-byte against the shared cross-language vectors in the
-monorepo's `test-vectors/`. A proof built here verifies in every other Vouch SDK.
+This repository is a copy of `sdks/swift` in the [main Vouch Protocol repository](https://github.com/vouch-protocol/vouch), because Swift Package Manager needs `Package.swift` at the top of a repository. Please open issues and pull requests there. All the tests run there before each release.
