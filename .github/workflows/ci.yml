@@ -6,16 +6,45 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push cancels the older run, as few Macs are free at once.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  build-test:
-    runs-on: macos-14
+  # The full test suite runs in vouch-protocol/vouch, which has the shared test
+  # vectors and the Python side it needs. Here we check what a new user does:
+  # add the package, paste the README example and run it.
+  new-user:
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Show Swift version
-        run: swift --version
-      - name: Resolve dependencies
-        run: swift package resolve
-      - name: Build
-        run: swift build -v
-      - name: Test
-        run: swift test -v
+      - name: Build the package
+        run: swift build
+      - name: Run the README example in a new app
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/app"
+          mkdir -p "$app/Sources/App"
+          awk '/^## Start here/ {on=1} on && /^```swift/ {code=1; next} code && /^```/ {exit} code' \
+            README.md > "$app/Sources/App/main.swift"
+          test -s "$app/Sources/App/main.swift"
+          cat > "$app/Package.swift" <<SWIFT
+          // swift-tools-version:5.7
+          import PackageDescription
+          let package = Package(
+              name: "App",
+              platforms: [.macOS(.v13)],
+              dependencies: [.package(name: "vouch-swift", path: "$GITHUB_WORKSPACE")],
+              targets: [.executableTarget(
+                  name: "App",
+                  dependencies: [.product(name: "VouchCore", package: "vouch-swift")])]
+          )
+          SWIFT
+          cd "$app"
+          HOME="$RUNNER_TEMP/home" swift run App | tee out.txt
+          grep -qx "customer 7" out.txt
